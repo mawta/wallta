@@ -2,6 +2,12 @@
 
 Đối chiếu mã nguồn và bằng chứng thực thi; CI build không thay thế kiểm tra trên thiết bị. Windows chưa ký Authenticode; APK từ 0.1.2 dùng khóa phát hành cố định.
 
+## Windows OAuth verification submission, 2026-11-30
+
+- [Unlisted evidence video](https://www.youtube.com/watch?v=rUffgWzPl9o) (1:32) records real consent and app operation on Wallta Windows 0.1.17. It shows Google Drive folder access with `drive.readonly`, selected photo import through Google Photos Picker with `photospicker.mediaitems.readonly`, and the separate Self Pass encrypted backup flow with `drive.file`. Private account details are obscured in the edited copy.
+- The same video URL was saved in Google Auth Platform Data Access for project `wallta` and sent in a reply to Google's existing OAuth verification email thread on 2026-11-30. The scopes configured there are `drive.readonly`, `photospicker.mediaitems.readonly`, `drive.file`, `openid`, and `userinfo.email`. The desktop client requests scopes for the feature used; Self Pass requests `drive.file` for its backup files.
+- Only the Wallta Windows OAuth client remains in this project. The Android and Android TV clients were removed at the owner's direction; old APK Google sign-in may no longer work. Google approval is pending.
+
 ## Android Drive folder selection in 0.1.13
 
 The installed Android APK sent the literal `pageToken=null` when opening the first folder page. Android's `JSONObject.optString` converts an explicit JSON null to the string `"null"`; the frontend intentionally sends JSON null when there is no continuation token. The native bridge now normalizes absent/null tokens to an empty first-page token and preserves real continuation tokens exactly. This applies to phone and TV, including TV connections authorized by scanning QR on another device. Existing accounts and folder selections require no migration or reauthorization.

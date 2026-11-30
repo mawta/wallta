@@ -67,7 +67,7 @@ Relative image URLs resolve against the JSON URL. A direct image URL also works.
 
 ## Google setup and platform limits
 
-The Windows installer includes Wallta's Google connection configuration and opens Google's browser sign-in. Users do not enter client credentials or a service URL. Save a Drive account first and choose or change multiple folders later under **Advanced**. Google's app verification is pending, so Google may show an unverified-app warning. Public Drive connections using an API key and custom builds are covered in the [Google setup guide](docs/setup-google.md).
+The Windows installer includes Wallta's Google connection configuration and opens Google's browser sign-in. Users do not enter client credentials or a service URL. Save a Drive account first and choose or change multiple folders later under **Advanced**. Google's app verification is pending, so Google may show an unverified-app warning. A [Windows verification video and submission record](docs/testing.md#windows-oauth-verification-submission-2026-11-30) documents the requested scopes and the separate Self Pass backup use. Public Drive connections using an API key and custom builds are covered in the [Google setup guide](docs/setup-google.md).
 
 Google Photos imports create local copies of selected photos; they **do not sync an album**. See the [privacy policy](https://wallta.mawta.store/privacy.html) and [terms](https://wallta.mawta.store/terms.html).
 
