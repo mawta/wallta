@@ -47,7 +47,7 @@
     </section>
 
     <section id="legacy"><h2>Previously distributed Android APKs</h2>
-      <p>Earlier releases included Android phone and TV APKs. If you still use one, Android's system photo picker passes only the photos you select. The app keeps connection details in app-private storage protected by Android Keystore.</p>
+      <p>Earlier releases included Android phone and TV APKs. Their Google OAuth clients were retired on November 30, 2026, so new Google sign-ins and token renewal in these APKs may fail. Local features remain on the device. If you still use one, Android's system photo picker passes only the photos you select. The app keeps existing connection details in app-private storage protected by Android Keystore.</p>
       <p>On phones with Google Play services, Google's account chooser handles authorization. TV devices and phones using QR sign-in use a Google Apps Script service that stores the connected email, access token and refresh token in private Script Properties accessible to the service operator and trusted script editors. The device holds an encrypted connection capability and receives short-lived access tokens, not the refresh token or Web client secret. Images and folder listings travel directly between Google and the device.</p>
       <p>QR codes expire after ten minutes and unused QR connections after thirty days. Removing a connected source requests deletion of its authorization record when online; if offline, reconnect and remove the source before uninstalling, or contact support. Older custom builds may use a separate self-hosted Drive relay controlled by its operator.</p>
     </section>

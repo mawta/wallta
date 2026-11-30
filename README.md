@@ -75,7 +75,7 @@ On Windows, closing the window hides Wallta in the tray; **Quit** stops the sche
 
 ## Development
 
-The interface uses React and TypeScript. Windows uses Tauri/Rust, with a native scheduler independent of the interface. The optional Drive relay uses Laravel. Source for previously distributed Android APKs remains in this repository.
+The interface uses React and TypeScript. Windows uses Tauri/Rust, with a native scheduler independent of the interface. The optional Drive relay uses Laravel. Source for previously distributed Android APKs remains in this repository; their Google OAuth clients were retired on November 30, 2026, so new Google sign-ins and token renewal may fail.
 
 ```sh
 npm ci
