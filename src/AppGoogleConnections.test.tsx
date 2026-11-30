@@ -84,7 +84,7 @@ it('shows both providers in Settings and opens their saved sources after closing
 
 it('opens imported Photos from the Photos new-source screen without a second login', async () => {
   await act(async () => root.render(<App />));
-  await click('Nguồn ảnh'); await click('Google PhotosNhập ảnh / album TV');
+  await click('Nguồn ảnh'); await click('Google PhotosNhập ảnh');
   const dialog = host.querySelector('dialog')!;
   expect(dialog.textContent).toContain('photos@example.com');
   expect(dialog.textContent).not.toContain('saved@example.com');

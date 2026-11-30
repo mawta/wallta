@@ -68,7 +68,7 @@ export const english: Record<string, string> = {
   "Gửi / nhận qua Wi-Fi": "Send / receive over Wi-Fi",
   "Máy / USB": "Device / USB",
   "Thư mục Drive": "Drive folder",
-  "Nhập ảnh / album TV": "Import photos / TV albums",
+  "Nhập ảnh": "Import photos",
   "JSON, WebDAV & link ảnh": "JSON, WebDAV & photo links",
   "Nguồn đã thêm": "Added sources",
   "nguồn đang bật ·": "enabled sources ·",

@@ -24,7 +24,7 @@ function signed(data, signedVersion = version) {
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(),'wallta-release-'));
   t.after(() => rm(root,{recursive:true,force:true}));
-  for (const dir of ['src-tauri','android/app','assets']) await mkdir(join(root,dir),{recursive:true});
+  for (const dir of ['src-tauri','assets']) await mkdir(join(root,dir),{recursive:true});
   await writeFile(join(root,'package.json'),JSON.stringify({name:'wallta',version}));
   await writeFile(join(root,'package-lock.json'),JSON.stringify({name:'wallta',version,packages:{'':{name:'wallta',version}}}));
   await writeFile(join(root,'src-tauri/Cargo.toml'),`[package]\nname = "wallta"\nversion = "${version}"\n`);
@@ -32,10 +32,8 @@ async function fixture(t) {
   const exe = Buffer.from('installer');
   const keys = signed(exe);
   await writeFile(join(root,'src-tauri/tauri.conf.json'),JSON.stringify({version,plugins:{updater:{pubkey:keys.pubkey}}}));
-  await writeFile(join(root,'android/app/build.gradle.kts'),`defaultConfig { minSdk = 26; versionName = "${version}"; versionCode = 3 }`);
   await writeFile(join(root,'assets',name),exe);
   await writeFile(join(root,'assets',`${name}.sig`),keys.signature+'\n');
-  await writeFile(join(root,'assets',`Wallta_${version}_android.apk`),'apk');
   return {root,dir:join(root,'assets'),...keys};
 }
 test('accepts stable tags and refuses prereleases, paths, shell text and leading zeroes', () => {
@@ -43,22 +41,19 @@ test('accepts stable tags and refuses prereleases, paths, shell text and leading
   assert.equal(release.validateTag('v0.1.2'),'0.1.2');
   for (const tag of ['0.1.2','v01.2.3','v1.2.3-beta','v1.2.3; echo x','../v1.2.3']) assert.throws(()=>release.validateTag(tag));
 });
-test('checks every application version and Android version code', async t => {
+test('checks every Windows application version', async t => {
   const f = await fixture(t);
-  assert.deepEqual(await release.validateVersions(f.root,'v0.1.2'),{version,versionCode:3});
+  assert.deepEqual(await release.validateVersions(f.root,'v0.1.2'),{version});
   for (const [file,body] of [
     ['package.json',JSON.stringify({version:'0.1.3'})],
     ['package-lock.json',JSON.stringify({version,packages:{'':{version:'0.1.3'}}})],
     ['src-tauri/Cargo.toml','[package]\nname = "wallta"\nversion = "0.1.3"'],
     ['src-tauri/Cargo.lock','[[package]]\nname = "wallta"\nversion = "0.1.3"'],
     ['src-tauri/tauri.conf.json',JSON.stringify({version:'0.1.3'})],
-    ['android/app/build.gradle.kts','versionName = "0.1.3"; versionCode = 3; minSdk = 26'],
   ]) {
     const path = join(f.root,file); const old = await readFile(path);
     await writeFile(path,body); await assert.rejects(release.validateVersions(f.root,'v0.1.2'),/version/i); await writeFile(path,old);
   }
-  await writeFile(join(f.root,'android/app/build.gradle.kts'),'versionName = "0.1.2"; versionCode = 0; minSdk = 26');
-  await assert.rejects(release.validateVersions(f.root,'v0.1.2'),/versionCode/i);
 });
 test('verifies installer bytes, key identity, authenticated version and signature', () => {
   const data = Buffer.from('installer'); const keys = signed(data);
@@ -77,11 +72,9 @@ test('writes complete stable manifest and correct SHA256 inventory including man
   assert.equal(manifest.version,version);
   assert.equal(manifest.platforms['windows-x86_64'].signature,f.signature);
   assert.equal(manifest.platforms['windows-x86_64'].url,`https://github.com/mawta/wallta/releases/download/v0.1.2/${name}`);
-  assert.equal(manifest.android.versionCode,3);
-  assert.equal(manifest.android.size,3);
-  assert.equal(manifest.android.sha256,createHash('sha256').update('apk').digest('hex'));
+  assert.equal('android' in manifest,false);
   assert.equal(manifest.pub_date,'2026-10-27T00:00:00.000Z');
-  assert.equal((await readFile(join(f.dir,'SHA256SUMS'),'utf8')).trim().split('\n').length,4);
+  assert.equal((await readFile(join(f.dir,'SHA256SUMS'),'utf8')).trim().split('\n').length,3);
   await release.verifyRelease({root:f.root,dir:f.dir,tag:'v0.1.2'});
   await writeFile(join(f.dir,'latest.json'),JSON.stringify({...manifest,android:{...manifest.android,size:5}}));
   await assert.rejects(release.verifyRelease({root:f.root,dir:f.dir,tag:'v0.1.2'}),/manifest|checksum/i);
@@ -103,7 +96,6 @@ test('publishes only after exact draft inventory and downloaded contents pass ve
   let published = false;
   const run = args => {
     if (args[0] === 'api' && args[1].includes('releases?')) return '[[{"tag_name":"v0.1.1","draft":false,"prerelease":false,"assets":[{"name":"latest.json","id":123}]}]]';
-    if (args[0] === 'api' && args[1].endsWith('/assets/123')) return JSON.stringify({version:'0.1.1',android:{versionCode:2}});
     if (args[1] === 'view') return JSON.stringify({isDraft:true,isPrerelease:false,tagName:'v0.1.2',assets:readdirSync(f.dir).map(name=>({name,size:statSync(join(f.dir,name)).size}))});
     if (args[1] === 'download') for (const name of readdirSync(f.dir)) copyFileSync(join(f.dir,name),join(args[args.indexOf('--dir')+1],name));
     if (args[1] === 'edit') published = true;
@@ -138,19 +130,6 @@ test('refuses to make an older stable version latest', async t => {
   assert.equal(mutated,false);
 });
 
-test('refuses an Android versionCode that cannot upgrade the previous stable APK', async t => {
-  const f = await fixture(t);
-  await release.generateRelease({root:f.root,dir:f.dir,tag:'v0.1.2'});
-  for (const code of [3,4]) {
-    let mutated = false;
-    await assert.rejects(release.publishRelease({root:f.root,dir:f.dir,tag:'v0.1.2',run:args=>{
-      if (args[0] === 'api' && args[1].includes('releases?')) return '[[{"tag_name":"v0.1.1","draft":false,"prerelease":false,"assets":[{"name":"latest.json","id":123}]}]]';
-      if (args[0] === 'api' && args[1].endsWith('/assets/123')) return JSON.stringify({version:'0.1.1',android:{versionCode:code}});
-      mutated = true; throw new Error('unexpected mutation');
-    }}),/versionCode/i);
-    assert.equal(mutated,false);
-  }
-});
 test('leaves a draft unpublished when downloaded bytes differ', async t => {
   const f = await fixture(t);
   await release.generateRelease({root:f.root,dir:f.dir,tag:'v0.1.2'});
@@ -161,20 +140,21 @@ test('leaves a draft unpublished when downloaded bytes differ', async t => {
     if (args[1] === 'download') {
       const target = args[args.indexOf('--dir')+1];
       for (const name of readdirSync(f.dir)) copyFileSync(join(f.dir,name),join(target,name));
-      writeFileSync(join(target,`Wallta_${version}_android.apk`),'corrupt');
+      writeFileSync(join(target,`Wallta_${version}_x64-setup.exe`),'corrupt');
     }
     if (args[1] === 'edit') published = true;
     return '';
-  }}),/manifest|checksum/i);
+  }}),/manifest|checksum|signature/i);
   assert.equal(published,false);
 });
 test('stages only the expected build identity and refuses replacing a staged artifact', async t => {
   const f = await fixture(t);
-  const source = join(f.root,'apk-output'); const dir = join(f.root,'staged');
-  await mkdir(source); await writeFile(join(source,'app-release.apk'),'signed-apk');
-  await release.stageArtifact({root:f.root,dir,tag:'v0.1.2',platform:'android',source});
-  assert.equal(await readFile(join(dir,`Wallta_${version}_android.apk`),'utf8'),'signed-apk');
-  await assert.rejects(release.stageArtifact({root:f.root,dir,tag:'v0.1.2',platform:'android',source}),/EEXIST/);
-  await writeFile(join(source,'app-release-unsigned.apk'),'unexpected');
-  await assert.rejects(release.stageArtifact({root:f.root,dir,tag:'v0.1.2',platform:'android',source}),/inventory/);
+  const source = join(f.root,'windows-output'); const dir = join(f.root,'staged');
+  await mkdir(source); await writeFile(join(source,name),'signed-exe');
+  await writeFile(join(source,`${name}.sig`),'signature');
+  await release.stageArtifact({root:f.root,dir,tag:'v0.1.2',platform:'windows',source});
+  assert.equal(await readFile(join(dir,name),'utf8'),'signed-exe');
+  await assert.rejects(release.stageArtifact({root:f.root,dir,tag:'v0.1.2',platform:'windows',source}),/EEXIST/);
+  await writeFile(join(source,'another.exe'),'unexpected');
+  await assert.rejects(release.stageArtifact({root:f.root,dir,tag:'v0.1.2',platform:'windows',source}),/inventory/);
 });

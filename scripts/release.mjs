@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 export const repository = 'mawta/wallta';
-export const releaseNotes = 'Separate Lock screen tab with its own source, switch and interval on Windows and Android. Set GIF/MP4/WebM wallpapers on the Windows primary desktop, Android Live Wallpaper and TV screensaver; motion is muted and loops, with still frames for Lock where required. Preview animated files in the library. Native support depends on the desktop, codec and firmware.';
+export const releaseNotes = 'Windows desktop update: Google Photos source wording now says Import photos. Wallta imports selected Google Photos items and reads photos from chosen Google Drive folders to rotate Windows wallpapers. This release contains a Windows installer only.';
 const readJson = async path => JSON.parse(await readFile(path,'utf8'));
 const sha256 = data => createHash('sha256').update(data).digest('hex');
 const requireValue = (value,message) => { if (!value) throw new Error(message); return value; };
@@ -23,18 +23,13 @@ export async function validateVersions(root,tag) {
   const tauri = await readJson(join(root,'src-tauri/tauri.conf.json'));
   const cargo = await readFile(join(root,'src-tauri/Cargo.toml'),'utf8');
   const cargoLock = await readFile(join(root,'src-tauri/Cargo.lock'),'utf8');
-  const android = await readFile(join(root,'android/app/build.gradle.kts'),'utf8');
   const ownCargo = cargo.match(/\[package\]([\s\S]*?)(?=\n\[|$)/)?.[1];
   const ownLock = cargoLock.split('[[package]]').filter(block => /^name\s*=\s*"wallta"\s*$/m.test(block));
   const versions = {package:pkg.version,lock:lock.version,lockRoot:lock.packages?.['']?.version,tauri:tauri.version,
     cargo:ownCargo?.match(/^version\s*=\s*"([^"]+)"/m)?.[1],
-    cargoLock:ownLock.length === 1 ? ownLock[0].match(/^version\s*=\s*"([^"]+)"/m)?.[1] : undefined,
-    android:android.match(/\bversionName\s*=\s*"([^"]+)"/)?.[1]};
+    cargoLock:ownLock.length === 1 ? ownLock[0].match(/^version\s*=\s*"([^"]+)"/m)?.[1] : undefined};
   for (const [file,value] of Object.entries(versions)) requireValue(value === version,`Application version mismatch in ${file}: expected ${version}`);
-  const versionCode = Number(android.match(/\bversionCode\s*=\s*(\d+)\b/)?.[1]);
-  requireValue(Number.isSafeInteger(versionCode) && versionCode > 0 && (version !== '0.1.2' || versionCode === 3),'Invalid Android versionCode');
-  requireValue(/\bminSdk\s*=\s*26\b/.test(android),'Android minSdk must remain API 26');
-  return {version,versionCode};
+  return {version};
 }
 
 export function validateTrackedFiles(files) {
@@ -71,7 +66,7 @@ export function verifySignature(data,signature,pubkey,version,filename) {
 }
 
 export function artifactNames(version) {
-  return [`Wallta_${version}_android.apk`,`Wallta_${version}_x64-setup.exe`,`Wallta_${version}_x64-setup.exe.sig`];
+  return [`Wallta_${version}_x64-setup.exe`,`Wallta_${version}_x64-setup.exe.sig`];
 }
 
 async function inventory(dir,expected) {
@@ -80,17 +75,16 @@ async function inventory(dir,expected) {
 }
 
 async function manifestFor({root,dir,tag,date}) {
-  const {version,versionCode} = await validateVersions(root,tag);
-  const [apkName,exeName,sigName] = artifactNames(version);
-  const apk = await readFile(join(dir,apkName));
+  const {version} = await validateVersions(root,tag);
+  const [exeName,sigName] = artifactNames(version);
   const exe = await readFile(join(dir,exeName));
   const signature = (await readFile(join(dir,sigName),'utf8')).trim();
-  requireValue(apk.length > 0 && exe.length > 0,'Empty release artifact');
+  requireValue(exe.length > 0,'Empty release artifact');
   const pubkey = (await readJson(join(root,'src-tauri/tauri.conf.json'))).plugins?.updater?.pubkey;
   verifySignature(exe,signature,pubkey ?? '',version,exeName);
   requireValue(typeof date === 'string' && new Date(date).toISOString() === date,'Invalid release publication date');
   const base = `https://github.com/${repository}/releases/download/${tag}/`;
-  return {version,notes:releaseNotes,pub_date:date,platforms:{'windows-x86_64':{url:base+exeName,signature}},android:{url:base+apkName,sha256:sha256(apk),size:apk.length,versionCode}};
+  return {version,notes:releaseNotes,pub_date:date,platforms:{'windows-x86_64':{url:base+exeName,signature}}};
 }
 
 async function checksums(dir,names) {
@@ -120,14 +114,14 @@ export async function verifyRelease({root,dir,tag}) {
 export async function stageArtifact({root,dir,tag,platform,source}) {
   const {version} = await validateVersions(root,tag);
   const names = artifactNames(version);
-  const expected = platform === 'windows' ? names.slice(1) : platform === 'android' ? ['app-release.apk'] : [];
+  const expected = platform === 'windows' ? names : [];
   requireValue(expected.length,'Invalid build platform');
   // The bundle/output directory must contain exactly one matching application identity.
   const entries = await readdir(source,{withFileTypes:true});
   const binaries = entries.filter(x=>x.isFile() && /\.(exe|sig|apk)$/.test(x.name)).map(x=>x.name).sort();
   requireValue(JSON.stringify(binaries) === JSON.stringify([...expected].sort()),'Build artifact inventory mismatch');
   await mkdir(dir,{recursive:true});
-  for (const name of expected) await copyFile(join(source,name),join(dir,platform === 'android' ? names[0] : name),1);
+  for (const name of expected) await copyFile(join(source,name),join(dir,name),1);
 }
 
 function gh(args,options = {}) {
@@ -140,17 +134,10 @@ export async function publishRelease({root,dir,tag,run = gh}) {
   const releases = JSON.parse(run(['api',`repos/${repository}/releases?per_page=100`,'--paginate','--slurp'])).flat();
   requireValue(!releases.some(release=>release.tag_name === tag),'Release already exists; assets will never be overwritten');
   const version = validateTag(tag).split('.').map(BigInt);
-  const candidate = await readJson(join(dir,'latest.json'));
   for (const prior of releases.filter(item=>!item.draft && !item.prerelease && /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(item.tag_name))) {
     const previous = validateTag(prior.tag_name).split('.').map(BigInt);
     const firstDifference = version.findIndex((part,index)=>part !== previous[index]);
     requireValue(firstDifference >= 0 && version[firstDifference] > previous[firstDifference],'A newer stable release already exists');
-    const manifests = (prior.assets ?? []).filter(asset=>asset.name === 'latest.json');
-    requireValue(manifests.length === 1 && Number.isSafeInteger(manifests[0].id) && manifests[0].id > 0,'Cannot verify previous Android versionCode: release manifest missing');
-    const previousManifest = JSON.parse(run(['api',`repos/${repository}/releases/assets/${manifests[0].id}`,'-H','Accept: application/octet-stream']));
-    const previousCode = previousManifest.android?.versionCode;
-    requireValue(previousManifest.version === prior.tag_name.slice(1) && Number.isSafeInteger(previousCode) && previousCode > 0,'Cannot verify previous Android versionCode: invalid release manifest');
-    requireValue(candidate.android.versionCode > previousCode,'Android versionCode must increase for every stable release');
   }
   const notesPath = join(dir,'..',`wallta-release-notes-${validateTag(tag)}.txt`);
   await writeFile(notesPath,releaseNotes+'\n');
@@ -177,7 +164,7 @@ async function main() {
     validateTrackedFiles(execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(Boolean));
   } else if (command === 'validate') {
     const result = await validateVersions(root,tag);
-    if (process.env.GITHUB_OUTPUT) await writeFile(process.env.GITHUB_OUTPUT,`tag=${tag}\nversion=${result.version}\nversionCode=${result.versionCode}\n`,{flag:'a'});
+    if (process.env.GITHUB_OUTPUT) await writeFile(process.env.GITHUB_OUTPUT,`tag=${tag}\nversion=${result.version}\n`,{flag:'a'});
   } else if (command === 'stage') await stageArtifact({root,dir,tag,platform,source:resolve(sourceArg)});
   else if (command === 'generate') await generateRelease({root,dir,tag});
   else if (command === 'verify') await verifyRelease({root,dir,tag});

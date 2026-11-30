@@ -1,6 +1,6 @@
 [package]
 name = "wallta"
-version = "0.1.16"
+version = "0.1.17"
 description = "Wallta wallpaper rotation"
 authors = ["Wallta"]
 edition = "2021"
