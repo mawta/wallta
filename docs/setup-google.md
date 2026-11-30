@@ -17,7 +17,7 @@ Wallta yêu cầu quyền đọc Drive và dùng API để đọc các thư mụ
 
 Kết nối tài khoản rồi **Mở Google Photos**, chọn ảnh và bấm **Done**. Quay lại Wallta và chờ ảnh nhập xong trước khi lưu. Mở nguồn đã lưu và bấm **Chọn lại ảnh** để thay bộ ảnh; hủy lần chọn mới giữ bộ ảnh cũ.
 
-Photos Picker chỉ cấp quyền cho những ảnh đã chọn. Wallta tải bản sao về thiết bị, không tự đồng bộ album. Xóa nguồn đã nhập sẽ xóa bản sao do Wallta quản lý, giữ ảnh gốc trong Google Photos. Tích hợp Ambient cũ dành riêng cho project được Google duyệt trong Photos Partner Program.
+Photos Picker chỉ cấp quyền cho những ảnh đã chọn. Wallta tải bản sao về thiết bị, không tự đồng bộ album. Xóa nguồn đã nhập sẽ xóa bản sao do Wallta quản lý, giữ ảnh gốc trong Google Photos.
 
 ## Bản tự build
 
